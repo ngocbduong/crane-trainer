@@ -50,9 +50,8 @@ flowchart LR
   D --> E[Carry it, using the stop zone to know when to let go]
   E --> F[Land slowly on the green outline]
   F --> G[Unhook]
-  G --> H{More jobs?}
-  H -- yes --> A
-  H -- no --> I[Score and summary]
+  G --> H[Repeat for all seven loads]
+  H --> I[Score and summary]
 ```
 
 ### One simulation step (120 per second)

@@ -2,7 +2,7 @@ import "./style.css";
 import { createAudio } from "./audio.js";
 import { createInput } from "./input.js";
 import { Autopilot } from "./sim/autopilot.js";
-import { CRANE, STEP } from "./sim/config.js";
+import { CRANE, DRIVES, STEP } from "./sim/config.js";
 import { NO_INPUT, Simulation } from "./sim/simulation.js";
 import { createPanel, fillSummary, reportCsv } from "./ui/panel.js";
 import { createRemote } from "./ui/remote.js";
@@ -81,7 +81,7 @@ function showDemoControls(demo) {
 }
 
 function newShift(demo) {
-  sim = new Simulation();
+  sim = new Simulation(sim.drive);
   pilot = demo ? new Autopilot(sim) : null;
   view.reload(sim);
   showDemoControls(demo);
@@ -169,6 +169,19 @@ $("quality").addEventListener("change", (e) => {
   setQuality(e.target.value);
   e.target.blur();
 });
+
+function setDrive(name) {
+  sim.drive = DRIVES[name];
+  localStorage.setItem("crane-drive", name);
+}
+const storedDrive = localStorage.getItem("crane-drive");
+$("drive").value = Object.hasOwn(DRIVES, storedDrive ?? "") ? storedDrive : "workshop";
+setDrive($("drive").value);
+$("drive").addEventListener("change", (e) => {
+  setDrive(e.target.value);
+  e.target.blur();
+});
+
 $("volume").addEventListener("input", (e) => audio.setVolume(e.target.value / 100));
 $("volume").addEventListener("change", (e) => e.target.blur());
 
@@ -188,7 +201,7 @@ function frame(now) {
     owed -= dt;
     if (dt > 0) command = advance(command, dt);
   }
-  audio.motor(running ? Math.max(Math.abs(sim.bridge.v) / CRANE.bridge.fast, Math.abs(sim.trolley.v) / CRANE.trolley.fast, Math.abs(sim.rope.v) / CRANE.hoist.fast) : 0);
+  audio.motor(running ? Math.max(Math.abs(sim.bridge.v) / sim.drive.bridge, Math.abs(sim.trolley.v) / sim.drive.trolley, Math.abs(sim.rope.v) / CRANE.hoist.fast) : 0);
 
   if (frames++ % 6 === 0) {
     restPoint = showMarker && !sim.finished ? sim.restPoint() : null;

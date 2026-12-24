@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Autopilot } from "../src/sim/autopilot.js";
-import { CRANE, STEP } from "../src/sim/config.js";
+import { CRANE, DRIVES, STEP } from "../src/sim/config.js";
 import { platformFor } from "../src/sim/layout.js";
 import { NO_INPUT, Simulation } from "../src/sim/simulation.js";
 
@@ -21,14 +21,16 @@ function driveUntil(sim, done, limit = 3600) {
 
 const types = (sim) => sim.incidents.map((i) => i.type);
 
-test("a careful operator completes the shift without incidents", () => {
-  const sim = new Simulation();
-  driveUntil(sim, (s) => s.finished);
-  assert.deepEqual(sim.incidents, []);
-  assert.equal(sim.results.length, sim.loads.length);
-  assert.equal(sim.score, 100);
-  for (const load of sim.loads) assert.ok(Math.hypot(load.t - load.to[0], load.b - load.to[1]) < 0.4);
-});
+for (const [name, drive] of Object.entries(DRIVES)) {
+  test(`a careful operator completes the shift without incidents, ${name} crane`, () => {
+    const sim = new Simulation(drive);
+    driveUntil(sim, (s) => s.finished);
+    assert.deepEqual(sim.incidents, []);
+    assert.equal(sim.results.length, sim.loads.length);
+    assert.equal(sim.score, 100);
+    for (const load of sim.loads) assert.ok(Math.hypot(load.t - load.to[0], load.b - load.to[1]) < 0.4);
+  });
+}
 
 test("no load is above the rated capacity", () => {
   assert.ok(new Simulation().loads.every((l) => l.mass <= CRANE.ratedLoad));
@@ -76,10 +78,10 @@ test("standing under a suspended load is one incident", () => {
   assert.deepEqual(types(sim), ["under-load"]);
 });
 
-for (const antiSway of [true, false]) {
-  test(`the load passes only the predicted path and ends in the stop zone, anti-sway ${antiSway}`, () => {
+for (const [name, drive] of Object.entries(DRIVES)) for (const antiSway of [true, false]) {
+  test(`the load passes only the predicted path and ends in the stop zone, ${name} crane, anti-sway ${antiSway}`, () => {
     for (const seconds of [0.5, 1.5, 3, 5]) {
-      const sim = new Simulation();
+      const sim = new Simulation(drive);
       driveUntil(sim, (s, p) => p.phase === "carry");
       sim.placeOperator(0, 1);
       sim.antiSway = antiSway;

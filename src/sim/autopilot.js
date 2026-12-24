@@ -27,7 +27,7 @@ export class Autopilot {
     const { bridge, trolley } = this.sim;
     const near = Math.max(Math.abs(b - bridge.x), Math.abs(t - trolley.x)) < 1.2;
     const input = { bridge: press(b - this.rest.b, 0.06), trolley: press(t - this.rest.t, 0.06), hoist: 0, slow: near };
-    const still = [bridge, trolley].every((a) => Math.abs(a.v) < 0.01 && Math.abs(a.th) < 0.004 && Math.abs(a.w) < 0.004);
+    const still = [bridge, trolley].every((a) => Math.abs(a.v) < 0.01 && Math.abs(a.th) < 0.01 && Math.abs(a.w) < 0.01);
     return { input, arrived: !input.bridge && !input.trolley && still };
   }
 

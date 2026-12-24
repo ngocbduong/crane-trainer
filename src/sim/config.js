@@ -5,16 +5,33 @@ export const STEP = 1 / 120; // fixed physics step
 export const CRANE = {
   ratedLoad: 10_000, // kg
   railHeight: 16, // rope suspension point above the floor
-  bridge: { min: 3, max: 53, fast: 0.67, slow: 0.08 },
-  trolley: { min: -9.5, max: 9.5, fast: 0.4, slow: 0.05 },
+  bridge: { min: 3, max: 53, slow: 0.08 },
+  trolley: { min: -9.5, max: 9.5, slow: 0.05 },
   hoist: { min: 2, max: 15.7, fast: 0.12, slow: 0.03, accel: 0.2 },
   slowZone: 2.5, // slow speed only this close to the end of travel
-  driveRamp: 0.25, // how fast the speed reference may change, m/s2
   driveLimit: 0.7, // largest drive acceleration, m/s2
   brakeDecel: 0.9, // E-stop, m/s2
   swayDamping: 0.03, // air and rope friction, 1/s
-  stopMargin: 0.04, // m added around the predicted stop zone, 95 % drive error seen on a real 3.2 t crane
   home: { bridge: 16, trolley: 0, rope: 10.5 },
+};
+
+/**
+ * How bridge and trolley answer the remote. Speeds in m/s; `ramp` is how fast the speed reference
+ * may change, m/s2; `stopMargin` is added around the predicted stop
+ * zone: metres, and metres per metre of rope.
+ */
+export const DRIVES = {
+  workshop: { control: "feedback", bridge: 0.67, trolley: 0.4, ramp: 0.25, stopMargin: [0.04, 0] },
+  // Fitted to 314 stops of a real crane with a rope of about 3 m, see "Two cranes" in the README
+  measured: {
+    control: "shaping",
+    bridge: 0.54,
+    trolley: 0.43,
+    ramp: 0.12,
+    lag: 0.05, // s
+    shaperLength: 0.7, // rope length the shaper assumes, as a share of the real one
+    stopMargin: [0.04, 0.0125], // holds the swing the wrong rope length leaves, in 95 % of releases
+  },
 };
 
 export const RIGGING = {

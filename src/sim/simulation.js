@@ -1,7 +1,7 @@
 // The whole shift: crane, rigging, loads, operator and incidents. No rendering or browser code here.
 
 import { createAxis, predictStop, stepAxis } from "./axis.js";
-import { CRANE, G, LIMITS, OPERATOR, RIGGING, STEP } from "./config.js";
+import { CRANE, DRIVES, G, LIMITS, OPERATOR, RIGGING, STEP } from "./config.js";
 import { HALL, JOBS, OBSTACLES, PADS, SURROUNDINGS, overlaps } from "./layout.js";
 
 const INCIDENT_COOLDOWN = 4; // s before the same incident counts again
@@ -13,7 +13,8 @@ const NAMES = { cnc: "machine", stand: "stand", deck: "platform", tread: "platfo
 export const NO_INPUT = { bridge: 0, trolley: 0, hoist: 0, slow: false };
 
 export class Simulation {
-  constructor() {
+  constructor(drive = DRIVES.workshop) {
+    this.drive = drive;
     this.time = 0;
     this.incidents = [];
     this.lastIncident = {};
@@ -60,7 +61,7 @@ export class Simulation {
   }
 
   get mode() {
-    return { antiSway: this.antiSway, braking: !this.armed };
+    return { antiSway: this.antiSway, braking: !this.armed, drive: this.drive };
   }
 
   /** Suspension point to centre of mass. */
@@ -111,11 +112,13 @@ export class Simulation {
     const t = predictStop(this.trolley, CRANE.trolley, length, this.mode);
     const b = predictStop(this.bridge, CRANE.bridge, length, this.mode);
     const { w, d } = this.lifted ? this.attached : HOOK_SIZE;
+    const [fixed, perMetre] = this.drive.stopMargin;
+    const margin = fixed + perMetre * length;
     const area = ([t0, t1], [b0, b1]) => ({
       t: (t0 + t1) / 2,
       b: (b0 + b1) / 2,
-      w: t1 - t0 + w + 2 * CRANE.stopMargin,
-      d: b1 - b0 + d + 2 * CRANE.stopMargin,
+      w: t1 - t0 + w + 2 * margin,
+      d: b1 - b0 + d + 2 * margin,
     });
     return { t: t.x, b: b.x, zone: area(t.end, b.end), path: area(t.path, b.path) };
   }
@@ -213,13 +216,13 @@ export class Simulation {
     this.stepHoist(input, dt);
 
     const length = this.pendulumLength;
-    const speed = (axis, range, direction) => {
+    const speed = (axis, range, fast, direction) => {
       const room = direction > 0 ? range.max - axis.x : axis.x - range.min;
-      return direction * (input.slow || room < CRANE.slowZone ? range.slow : range.fast);
+      return direction * (input.slow || room < CRANE.slowZone ? range.slow : fast);
     };
     const before = this.lifted ? { t: this.attached.t, b: this.attached.b } : null;
-    stepAxis(this.bridge, speed(this.bridge, CRANE.bridge, input.bridge), CRANE.bridge, length, this.rope.v, this.mode, dt);
-    stepAxis(this.trolley, speed(this.trolley, CRANE.trolley, input.trolley), CRANE.trolley, length, this.rope.v, this.mode, dt);
+    stepAxis(this.bridge, speed(this.bridge, CRANE.bridge, this.drive.bridge, input.bridge), CRANE.bridge, length, this.rope.v, this.mode, dt);
+    stepAxis(this.trolley, speed(this.trolley, CRANE.trolley, this.drive.trolley, input.trolley), CRANE.trolley, length, this.rope.v, this.mode, dt);
 
     if (this.lifted) this.carryLoad(before, dt);
     else if (this.attached) this.tensionSling();

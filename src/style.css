@@ -146,6 +146,7 @@ dialog th { padding: 6px 12px 6px 0; font-weight: 400; text-align: left; }
 dialog td { padding: 6px 16px 6px 0; }
 #sum-jobs { margin-bottom: 18px; }
 #sum-score { font-size: 26px; color: var(--yellow); }
+a { color: inherit; }
 kbd {
   display: inline-block;
   min-width: 24px;

@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Crane Trainer</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23f2b705'/><path d='M4 8h24M16 8v10m0 0a4 4 0 1 1-4 4' stroke='%23182126' stroke-width='3' fill='none'/></svg>">
+</head>
+<body>
+  <main id="stage">
+    <canvas id="scene" aria-label="3D view of the crane hall"></canvas>
+
+    <section id="job" aria-live="polite">
+      <div id="job-title"></div>
+      <div id="job-route"></div>
+      <strong id="job-step"></strong>
+    </section>
+
+    <div id="demo-bar" hidden>Demo at 4× speed <button id="take-over">Take over</button></div>
+    <div id="toast" role="status" hidden></div>
+
+    <section id="remote" aria-label="Radio remote">
+      <div class="cross">
+        <button data-hold="bridge" data-value="1" class="up" aria-label="Bridge forward">▲</button>
+        <button data-hold="trolley" data-value="-1" class="left" aria-label="Trolley left">◀</button>
+        <button data-hold="trolley" data-value="1" class="right" aria-label="Trolley right">▶</button>
+        <button data-hold="bridge" data-value="-1" class="down" aria-label="Bridge back">▼</button>
+      </div>
+      <div class="stack">
+        <button data-hold="hoist" data-value="1">Raise</button>
+        <button data-hold="hoist" data-value="-1">Lower</button>
+        <button data-hold="slow" data-value="1">Slow</button>
+      </div>
+      <div class="stack">
+        <button data-action="estop" class="stop">Stop</button>
+        <button data-action="arm" class="go">Start</button>
+        <button data-action="interact">Hook</button>
+      </div>
+    </section>
+
+    <dialog id="intro" aria-labelledby="intro-title">
+      <h1 id="intro-title">Crane Trainer</h1>
+      <p>You work on the floor of a machine shop with a 10 t overhead crane and a radio remote. Move six loads to their green outlines, without swinging, dropping or hitting anything.</p>
+      <table>
+        <tr><th>Bridge, trolley</th><td><kbd>↑</kbd><kbd>↓</kbd> <kbd>←</kbd><kbd>→</kbd></td><th>Walk, look</th><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> mouse</td></tr>
+        <tr><th>Raise, lower</th><td><kbd>R</kbd> <kbd>F</kbd></td><th>Hook on or off</th><td><kbd>E</kbd></td></tr>
+        <tr><th>Slow (hold)</th><td><kbd>Space</kbd></td><th>Stop marker</th><td><kbd>P</kbd></td></tr>
+        <tr><th>E-stop, start</th><td><kbd>Q</kbd> <kbd>Enter</kbd></td><th>Anti-sway</th><td><kbd>T</kbd></td></tr>
+        <tr><th>Horn, sound</th><td><kbd>H</kbd> <kbd>M</kbd></td><th>Reset crane</th><td><kbd>Backspace</kbd></td></tr>
+      </table>
+      <p class="note">The orange ring shows where the load stops if you let go now. Click the view to look around with the mouse; <kbd>Esc</kbd> releases it. A gamepad works too.</p>
+      <div class="actions">
+        <button id="start" class="primary">Start shift</button>
+        <button id="demo">Watch a demo</button>
+      </div>
+    </dialog>
+
+    <dialog id="summary" aria-labelledby="summary-title">
+      <h2 id="summary-title">Shift complete</h2>
+      <p><b id="sum-score"></b> points. <span id="sum-text"></span></p>
+      <ul id="sum-jobs"></ul>
+      <div class="actions">
+        <button id="again" class="primary">New shift</button>
+        <button id="download">Download CSV</button>
+      </div>
+    </dialog>
+  </main>
+
+  <aside id="panel">
+    <div class="tiles">
+      <div>Remote<b id="armed"></b></div>
+      <div>Anti-sway<b id="antisway"></b></div>
+      <div>Time<b id="clock"></b></div>
+      <div>Score<b id="score"></b></div>
+    </div>
+
+    <h2>Hall plan</h2>
+    <canvas id="plan" aria-hidden="true"></canvas>
+
+    <h2>Motion</h2>
+    <table class="motion">
+      <tr><td></td><th>Bridge</th><th>Trolley</th><th>Hook</th></tr>
+      <tr><th>Position, m</th><td id="pos-bridge"></td><td id="pos-trolley"></td><td id="pos-hook"></td></tr>
+      <tr><th>Speed, m/s</th><td id="speed-bridge"></td><td id="speed-trolley"></td><td id="speed-hook"></td></tr>
+    </table>
+    <p class="line">Swing <b id="swing"></b></p>
+
+    <h2>Load</h2>
+    <p class="line">Load cell <b><span id="load-cell"></span> of 10.0 t</b></p>
+    <div class="bar"><div id="load-bar"></div></div>
+    <div id="rig">
+      <span data-state="free">Free</span><span data-state="slack">Slack</span><span data-state="taut">Taut</span><span data-state="lifted">Lifted</span>
+    </div>
+
+    <h2>Jobs</h2>
+    <ul id="jobs"></ul>
+
+    <h2>Incidents</h2>
+    <p id="no-incidents">None. Each one costs 10 points.</p>
+    <ul id="incidents"></ul>
+
+    <div class="actions">
+      <button id="help">Controls</button>
+      <button id="restart">Restart</button>
+    </div>
+  </aside>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

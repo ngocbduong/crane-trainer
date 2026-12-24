@@ -1,0 +1,296 @@
+// The whole shift: crane, rigging, loads, operator and incidents. No rendering or browser code here.
+
+import { createAxis, predictRest, stepAxis } from "./axis.js";
+import { CRANE, G, LIMITS, RIGGING, STEP } from "./config.js";
+import { HALL, JOBS, OBSTACLES, PADS, overlaps } from "./layout.js";
+
+const INCIDENT_COOLDOWN = 4; // s before the same incident counts again
+const PENALTY = 10;
+
+export const NO_INPUT = { bridge: 0, trolley: 0, hoist: 0, slow: false };
+
+export class Simulation {
+  constructor() {
+    this.time = 0;
+    this.incidents = [];
+    this.lastIncident = {};
+    this.jobIndex = 0;
+    this.results = [];
+    this.jobStart = 0;
+    this.antiSway = true;
+    this.operator = { t: 0, b: 3 };
+    this.loads = JOBS.map((job) => ({ ...job, t: job.from[0], b: job.from[1], y: 0, tension: 0 }));
+    for (const load of this.loads) load.y = this.supportHeight(load, load);
+    this.homeCrane();
+  }
+
+  homeCrane() {
+    this.bridge = createAxis(CRANE.home.bridge);
+    this.trolley = createAxis(CRANE.home.trolley);
+    this.rope = { length: CRANE.home.rope, v: 0, a: 0 };
+    this.armed = true;
+    this.attached = null;
+    this.lifted = false;
+  }
+
+  /** Brings the crane home. A load still on the hook goes back to where its job started. */
+  reset() {
+    const load = this.attached;
+    this.homeCrane();
+    if (load) {
+      [load.t, load.b] = load.from;
+      load.tension = 0;
+      load.y = this.supportHeight(load, load);
+    }
+  }
+
+  get job() {
+    return this.loads[this.jobIndex] ?? null;
+  }
+
+  get finished() {
+    return this.jobIndex >= this.loads.length;
+  }
+
+  get score() {
+    return Math.max(0, 100 - PENALTY * this.incidents.length);
+  }
+
+  get mode() {
+    return { antiSway: this.antiSway, braking: !this.armed };
+  }
+
+  /** Suspension point to centre of mass. */
+  get pendulumLength() {
+    return this.rope.length + (this.lifted ? RIGGING.slingLength + this.attached.h / 2 : 0.3);
+  }
+
+  /** A point hanging `length` below the trolley, following the sway. */
+  hanging(length) {
+    const { bridge, trolley } = this;
+    return {
+      t: trolley.x + length * Math.sin(trolley.th),
+      b: bridge.x + length * Math.sin(bridge.th),
+      y: CRANE.railHeight - length * Math.cos(trolley.th) * Math.cos(bridge.th),
+    };
+  }
+
+  get hook() {
+    return this.hanging(this.rope.length);
+  }
+
+  /** free | slack | taut | lifted */
+  get rigState() {
+    if (!this.attached) return "free";
+    if (this.lifted) return "lifted";
+    return this.attached.tension > 0 ? "taut" : "slack";
+  }
+
+  /** Highest surface under a footprint. `below` ignores anything reaching above that height. */
+  supportHeight(box, self, below = Infinity) {
+    let top = 0;
+    for (const item of [...OBSTACLES, ...PADS]) {
+      if (item.h <= below && overlaps(box, item)) top = Math.max(top, item.h);
+    }
+    for (const other of this.loads) {
+      const otherTop = other.y + other.h;
+      if (other !== self && otherTop <= below && overlaps(box, other)) top = Math.max(top, otherTop);
+    }
+    return top;
+  }
+
+  restPoint() {
+    const length = this.pendulumLength;
+    return {
+      t: predictRest(this.trolley, CRANE.trolley, length, this.mode),
+      b: predictRest(this.bridge, CRANE.bridge, length, this.mode),
+    };
+  }
+
+  incident(type, message) {
+    if (this.time - (this.lastIncident[type] ?? -Infinity) > INCIDENT_COOLDOWN) {
+      this.incidents.push({ type, message, time: this.time, job: this.job?.name ?? "" });
+    }
+    this.lastIncident[type] = this.time; // ongoing contact stays one incident
+  }
+
+  emergencyStop() {
+    this.armed = false;
+  }
+
+  arm() {
+    this.armed = true;
+  }
+
+  operatorDistance(point) {
+    return Math.hypot(this.operator.t - point.t, this.operator.b - point.b);
+  }
+
+  /** Why the sling cannot be hooked on or off right now, or null if it can. */
+  interactionBlock() {
+    if (this.finished) return "Shift complete";
+    const load = this.attached ?? this.job;
+    if (this.operatorDistance(load) > RIGGING.operatorReach) return "Walk closer to the load";
+    if (this.attached) return this.rigState === "slack" ? null : "Lower the hook until the sling is slack";
+    const hook = this.hook;
+    if (Math.hypot(hook.t - load.t, hook.b - load.b) > RIGGING.hookReach) return "Centre the hook over the load";
+    if (hook.y - (load.y + load.h) > RIGGING.slingLength) return "Lower the hook";
+    return null;
+  }
+
+  interact() {
+    const blocked = this.interactionBlock();
+    if (blocked) return blocked;
+    if (!this.attached) {
+      this.attached = this.job;
+      return null;
+    }
+    const load = this.attached;
+    this.attached = null;
+    if (Math.hypot(load.t - load.to[0], load.b - load.to[1]) <= LIMITS.placement) this.completeJob(load);
+    return null;
+  }
+
+  completeJob(load) {
+    this.results.push({
+      name: load.name,
+      seconds: this.time - this.jobStart,
+      offset: Math.hypot(load.t - load.to[0], load.b - load.to[1]),
+      incidents: this.incidents.filter((i) => i.job === load.name).length,
+    });
+    this.jobStart = this.time;
+    this.jobIndex += 1;
+  }
+
+  moveOperator(dt, forward, right, yaw) {
+    const size = Math.hypot(forward, right);
+    if (!size) return;
+    const distance = (1.6 * dt) / Math.max(1, size);
+    const sin = Math.sin(yaw);
+    const cos = Math.cos(yaw);
+    const move = (axis, delta) => {
+      const next = { ...this.operator, w: 0.5, d: 0.5 };
+      next[axis] += delta;
+      const here = { ...this.operator, w: 0.5, d: 0.5 };
+      // Something already touching the operator does not block, so nobody can get trapped
+      const blocks = (item) => overlaps(next, item) && !overlaps(here, item);
+      const blocked = OBSTACLES.some(blocks) || this.loads.some((l) => l.y < 1.8 && blocks(l));
+      if (!blocked && Math.abs(next.t) < HALL.halfWidth - 2 && next.b > 0.5 && next.b < HALL.length - 0.5) {
+        this.operator[axis] = next[axis];
+      }
+    };
+    move("t", (-sin * forward + cos * right) * distance);
+    move("b", (cos * forward + sin * right) * distance);
+  }
+
+  step(input = NO_INPUT, dt = STEP) {
+    if (this.finished) input = NO_INPUT;
+    this.time += dt;
+    this.stepHoist(input, dt);
+
+    const length = this.pendulumLength;
+    const speed = (range) => (input.slow ? range.slow : range.fast);
+    const before = this.lifted ? { t: this.attached.t, b: this.attached.b } : null;
+    stepAxis(this.bridge, input.bridge * speed(CRANE.bridge), CRANE.bridge, length, this.rope.v, this.mode, dt);
+    stepAxis(this.trolley, input.trolley * speed(CRANE.trolley), CRANE.trolley, length, this.rope.v, this.mode, dt);
+
+    if (this.lifted) this.carryLoad(before, dt);
+    else if (this.attached) this.tensionSling();
+  }
+
+  stepHoist(input, dt) {
+    const { hoist } = CRANE;
+    // input.hoist > 0 raises the hook, which shortens the rope
+    const target = this.armed ? -input.hoist * (input.slow ? hoist.slow : hoist.fast) : 0;
+    const change = (this.armed ? hoist.accel : CRANE.brakeDecel) * dt;
+    const dv = Math.max(-change, Math.min(change, target - this.rope.v));
+    this.rope.v += dv;
+    this.rope.a = dv / dt;
+
+    const next = this.rope.length + this.rope.v * dt;
+    const hook = this.hook;
+    const clearance = hook.y - this.supportHeight({ t: hook.t, b: hook.b, w: 0.3, d: 0.3 }, null);
+    const grounded = !this.lifted && this.rope.v > 0 && clearance < 0.3;
+    if (next < hoist.min || next > hoist.max || grounded) this.rope.v = 0;
+    else this.rope.length = next;
+  }
+
+  tensionSling() {
+    const load = this.attached;
+    const hook = this.hook;
+    const side = Math.hypot(hook.t - load.t, hook.b - load.b);
+    const reach = Math.hypot(side, hook.y - (load.y + load.h));
+    const stretch = Math.max(0, reach - RIGGING.slingLength) / RIGGING.slingStretch;
+    load.tension = Math.min(1, stretch) * load.mass;
+    if (stretch > 0 && side > LIMITS.sidePull) this.incident("side-pull", "Side pull: hook was not above the load");
+    if (stretch < 1) return;
+
+    // The load hangs where it stood, so an off-centre lift starts to swing
+    this.lifted = true;
+    const length = this.rope.length + RIGGING.slingLength;
+    for (const [axis, at] of [[this.trolley, load.t], [this.bridge, load.b]]) {
+      axis.th = Math.asin(Math.max(-0.5, Math.min(0.5, (at - axis.x) / length)));
+      axis.w = 0;
+    }
+  }
+
+  carryLoad(before, dt) {
+    const load = this.attached;
+    const length = this.rope.length + RIGGING.slingLength;
+    load.tension = load.mass * (1 - this.rope.a / G);
+
+    const lug = this.hanging(length);
+    const moved = { ...load, t: lug.t, b: lug.b, y: lug.y - load.h };
+    const hit = this.findCollision(moved, load);
+    if (hit) {
+      this.bounce(before, length);
+      this.incident("collision", `Load struck ${hit}`);
+      this.emergencyStop();
+      moved.t = before.t;
+      moved.b = before.b;
+    }
+
+    const support = this.supportHeight(moved, load, moved.y + 0.12);
+    if (moved.y <= support) {
+      if (this.rope.v > 0) this.land(moved, before, dt);
+      moved.y = support;
+    }
+    Object.assign(load, { t: moved.t, b: moved.b, y: moved.y });
+    this.checkDangerZone(load);
+  }
+
+  findCollision(box, self) {
+    const top = box.y + box.h;
+    const solid = (item, base, height) => base < top && base + height > box.y + 0.12 && overlaps(box, item);
+    const obstacle = OBSTACLES.find((o) => solid(o, 0, o.h));
+    if (obstacle) return `the ${obstacle.kind}`;
+    return this.loads.find((l) => l !== self && solid(l, l.y, l.h))?.name.toLowerCase();
+  }
+
+  /** Keeps the load where it touched and turns its swing around. */
+  bounce(at, length) {
+    for (const [axis, x] of [[this.trolley, at.t], [this.bridge, at.b]]) {
+      axis.th = Math.asin(Math.max(-0.5, Math.min(0.5, (x - axis.x) / length)));
+      axis.w *= -0.3;
+    }
+  }
+
+  land(at, before, dt) {
+    if (this.rope.v > LIMITS.landingSpeed) this.incident("hard-landing", "Hard landing: use slow step near the floor");
+    const drift = Math.hypot(at.t - before.t, at.b - before.b) / dt;
+    if (drift > LIMITS.landingDrift) this.incident("drift", "Load was still moving sideways when it landed");
+    this.lifted = false;
+    this.attached.tension = 0;
+    for (const axis of [this.trolley, this.bridge]) {
+      axis.th = 0;
+      axis.w = 0;
+    }
+  }
+
+  checkDangerZone(load) {
+    const person = { ...this.operator, w: 0.4, d: 0.4 };
+    if (load.y > 0.3 && overlaps(person, load, LIMITS.dangerMargin)) {
+      this.incident("under-load", "Operator too close to a suspended load");
+    }
+  }
+}

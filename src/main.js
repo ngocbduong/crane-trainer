@@ -1,0 +1,177 @@
+import "./style.css";
+import { createAudio } from "./audio.js";
+import { createInput } from "./input.js";
+import { Autopilot } from "./sim/autopilot.js";
+import { CRANE, STEP } from "./sim/config.js";
+import { Simulation } from "./sim/simulation.js";
+import { createPanel, fillSummary, reportCsv } from "./ui/panel.js";
+import { createPlan } from "./ui/plan.js";
+import { createView } from "./view/scene.js";
+
+const $ = (id) => document.getElementById(id);
+const DEMO_SPEED = 4;
+
+let sim = new Simulation();
+let pilot = null; // set while the demo runs
+let running = false;
+let showMarker = true;
+let restPoint = null;
+let toastTimer;
+
+const audio = createAudio();
+const view = createView($("scene"), sim);
+const updatePanel = createPanel();
+const drawPlan = createPlan($("plan"));
+
+function toast(message) {
+  $("toast").textContent = message;
+  $("toast").hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => ($("toast").hidden = true), 2500);
+}
+
+const ACTIONS = {
+  estop: () => sim.emergencyStop(),
+  arm: () => sim.arm(),
+  horn: () => audio.horn(),
+  antisway: () => (sim.antiSway = !sim.antiSway),
+  reset: () => sim.reset(),
+  interact() {
+    const blocked = sim.interact();
+    if (blocked) toast(blocked);
+  },
+};
+
+function act(name) {
+  if (name === "help") return running ? pause() : resume();
+  if (name === "mute") return toast(audio.toggleMute() ? "Sound off" : "Sound on");
+  if (name === "marker") {
+    showMarker = !showMarker;
+    return toast(showMarker ? "Stop marker on" : "Stop marker off");
+  }
+  if (!running) return name === "arm" && $("intro").open ? startShift() : undefined;
+  if (pilot) return toast("Demo running. Choose Take over to drive");
+  return ACTIONS[name]();
+}
+
+const input = createInput($("scene"), act);
+
+function pause() {
+  running = false;
+  document.exitPointerLock?.();
+  $("intro").show();
+}
+
+function resume() {
+  if ($("summary").open) return;
+  $("intro").close();
+  audio.start();
+  running = true;
+  document.activeElement?.blur();
+}
+
+function showDemoControls(demo) {
+  $("demo-bar").hidden = !demo;
+  $("remote").hidden = demo;
+}
+
+function newShift(demo) {
+  sim = new Simulation();
+  pilot = demo ? new Autopilot(sim) : null;
+  view.reload(sim);
+  showDemoControls(demo);
+  $("start").textContent = "Continue shift";
+  $("summary").close();
+  resume();
+}
+
+function startShift() {
+  if (pilot) newShift(false);
+  else {
+    $("start").textContent = "Continue shift";
+    resume();
+  }
+}
+
+function finish() {
+  running = false;
+  document.exitPointerLock?.();
+  audio.motor(0);
+  showDemoControls(false);
+  fillSummary(sim);
+  $("summary").show();
+}
+
+function download() {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([reportCsv(sim)], { type: "text/csv" }));
+  link.download = "crane-shift.csv";
+  link.click();
+  URL.revokeObjectURL(link.href);
+}
+
+$("start").addEventListener("click", startShift);
+$("demo").addEventListener("click", () => newShift(true));
+$("take-over").addEventListener("click", () => {
+  pilot = null;
+  // The demo operator may stand anywhere; continue from the walkway behind the load
+  Object.assign(sim.operator, { t: 0, b: Math.max(1, sim.job.b - 4) });
+  showDemoControls(false);
+  document.activeElement.blur();
+});
+$("help").addEventListener("click", () => act("help"));
+$("restart").addEventListener("click", () => newShift(false));
+$("again").addEventListener("click", () => newShift(false));
+$("download").addEventListener("click", download);
+for (const button of document.querySelectorAll("[data-action]")) {
+  button.addEventListener("click", () => {
+    act(button.dataset.action);
+    button.blur();
+  });
+}
+for (const button of document.querySelectorAll("[data-hold]")) {
+  input.bindHold(button, button.dataset.hold, Number(button.dataset.value));
+}
+
+function advance(command, dt) {
+  const incidents = sim.incidents.length;
+  const jobs = sim.jobIndex;
+  if (!pilot) sim.moveOperator(dt, command.walk, command.strafe, input.look.yaw);
+  const steps = Math.round((dt * (pilot ? DEMO_SPEED : 1)) / STEP);
+  for (let i = 0; i < steps; i++) sim.step(pilot ? pilot.next() : command);
+
+  if (sim.incidents.length > incidents) {
+    audio.alarm();
+    toast(sim.incidents.at(-1).message);
+  }
+  if (sim.jobIndex > jobs) audio.chime();
+  if (sim.finished) finish();
+}
+
+let last = performance.now();
+let owed = 0;
+let frames = 0;
+
+function frame(now) {
+  requestAnimationFrame(frame);
+  const elapsed = Math.min(0.1, (now - last) / 1000); // a hidden tab must not cause a huge jump
+  last = now;
+  const command = input.read(elapsed);
+
+  if (running) {
+    owed += elapsed;
+    const dt = Math.floor(owed / STEP) * STEP;
+    owed -= dt;
+    if (dt > 0) advance(command, dt);
+  }
+  audio.motor(running ? Math.max(Math.abs(sim.bridge.v) / CRANE.bridge.fast, Math.abs(sim.trolley.v) / CRANE.trolley.fast, Math.abs(sim.rope.v) / CRANE.hoist.fast) : 0);
+
+  if (frames++ % 6 === 0) {
+    restPoint = showMarker && !sim.finished ? sim.restPoint() : null;
+    updatePanel(sim);
+    drawPlan(sim, restPoint, input.look.yaw);
+  }
+  view.render({ ...input.look, overview: Boolean(pilot) }, restPoint, now / 1000);
+}
+requestAnimationFrame(frame);
+$("intro").show();

@@ -1,6 +1,6 @@
 # Crane Trainer
 
-A browser simulator for overhead crane operators. You stand on the floor of a machine shop with a radio remote and move six loads to their marked places with a 10 t crane.
+A browser simulator for overhead crane operators. You stand on the floor of a machine shop with a radio remote and move seven loads along the production line, from receiving to shipping, with a 10 t double-girder crane.
 
 ![Demo run](docs/screenshot.png)
 
@@ -28,17 +28,20 @@ Node 22 or newer. Choose **Watch a demo** to see a scripted operator complete th
 | Horn / sound | H / M | LB / none |
 | Stop marker | P | none |
 | Reset crane | Backspace | Menu |
+| Side panel / controls card | Tab / C | View / L3 |
 | Walk, look | WASD, mouse | Sticks |
+
+The symbols on the remote match the boards on the hall walls. Loads that are too high for the floor are hooked on from the yellow platforms.
 
 The on-screen remote also works with mouse or touch. Walking needs a keyboard or gamepad, so on a phone only the demo can be completed.
 
 ## What is simulated
 
 - **Swing.** Each axis is a pendulum below a speed-controlled drive, including the effect of a changing rope length.
-- **Anti-sway.** State feedback on speed error, sway angle and sway rate. The gains follow from pole placement and adapt to the rope length (`src/sim/axis.js`).
+- **Anti-sway.** Feedforward of the speed ramp plus state feedback on speed error, sway angle and sway rate. The gains follow from pole placement and adapt to the rope length (`src/sim/axis.js`).
 - **Stop marker.** The orange ring shows where the crane comes to rest if every button is released now. It is computed by running the same model forward.
 - **Rigging.** Free, slack, taut and lifted. An off-centre lift makes the load swing.
-- **Incidents.** Collision, side pull, hard landing, landing while drifting, and standing too close to a suspended load. Each costs 10 points.
+- **Incidents.** Collision, side pull, hard landing, landing while drifting, standing under a suspended load, and being struck by one. Each costs 10 points.
 
 Figures are representative, not datasheet values. Loads do not rotate, the two swing axes are independent, and the empty hook does not collide with obstacles. This is a learning aid, not certified operator training.
 
@@ -55,4 +58,4 @@ To change the hall or the jobs, edit `src/sim/layout.js`.
 
 ## Credits
 
-Inspired by the [overhead crane operator training](https://crane-sim.daoduclam0620.workers.dev/) simulator. The code here was written independently. Not affiliated with any crane manufacturer.
+Inspired by the [overhead crane operator training](https://crane-sim.daoduclam0620.workers.dev/) simulator. Its public scripts were studied to understand the scale, features and workflow. The code, hall layout, models and texts here are new. Not affiliated with any crane manufacturer.

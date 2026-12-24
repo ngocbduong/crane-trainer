@@ -5,12 +5,17 @@ export function createAudio() {
   let master;
   let motor;
   let muted = false;
+  let volume = 0.6;
+
+  function apply() {
+    if (master) master.gain.value = muted ? 0 : volume;
+  }
 
   function start() {
     if (ctx) return;
     ctx = new AudioContext();
     master = ctx.createGain();
-    master.gain.value = muted ? 0 : 0.5;
+    apply();
     master.connect(ctx.destination);
     const osc = new OscillatorNode(ctx, { type: "sawtooth", frequency: 55 });
     const filter = new BiquadFilterNode(ctx, { type: "lowpass", frequency: 320 });
@@ -45,8 +50,12 @@ export function createAudio() {
     },
     toggleMute() {
       muted = !muted;
-      if (master) master.gain.value = muted ? 0 : 0.5;
+      apply();
       return muted;
+    },
+    setVolume(next) {
+      volume = next;
+      apply();
     },
   };
 }

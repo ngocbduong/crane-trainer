@@ -1,11 +1,13 @@
 // The whole shift: crane, rigging, loads, operator and incidents. No rendering or browser code here.
 
 import { createAxis, predictRest, stepAxis } from "./axis.js";
-import { CRANE, G, LIMITS, RIGGING, STEP } from "./config.js";
-import { HALL, JOBS, OBSTACLES, PADS, overlaps } from "./layout.js";
+import { CRANE, G, LIMITS, OPERATOR, RIGGING, STEP } from "./config.js";
+import { HALL, JOBS, OBSTACLES, PADS, SURROUNDINGS, overlaps } from "./layout.js";
 
 const INCIDENT_COOLDOWN = 4; // s before the same incident counts again
 const PENALTY = 10;
+
+const NAMES = { cnc: "machine", stand: "stand", deck: "platform", tread: "platform", rail: "platform", palletstack: "pallets", rollers: "saw rollers" };
 
 export const NO_INPUT = { bridge: 0, trolley: 0, hoist: 0, slow: false };
 
@@ -18,7 +20,7 @@ export class Simulation {
     this.results = [];
     this.jobStart = 0;
     this.antiSway = true;
-    this.operator = { t: 0, b: 3 };
+    this.operator = { t: 0, b: 7, y: 0 };
     this.loads = JOBS.map((job) => ({ ...job, t: job.from[0], b: job.from[1], y: 0, tension: 0 }));
     for (const load of this.loads) load.y = this.supportHeight(load, load);
     this.homeCrane();
@@ -131,6 +133,7 @@ export class Simulation {
     if (this.finished) return "Shift complete";
     const load = this.attached ?? this.job;
     if (this.operatorDistance(load) > RIGGING.operatorReach) return "Walk closer to the load";
+    if (load.y + load.h > this.operator.y + RIGGING.reachHeight) return "Climb the platform to reach the sling";
     if (this.attached) return this.rigState === "slack" ? null : "Lower the hook until the sling is slack";
     const hook = this.hook;
     if (Math.hypot(hook.t - load.t, hook.b - load.b) > RIGGING.hookReach) return "Centre the hook over the load";
@@ -162,22 +165,32 @@ export class Simulation {
     this.jobIndex += 1;
   }
 
+  /** Height of the platform or stair under a point, if it is not above `reach`. */
+  groundHeight({ t, b }, reach) {
+    const point = { t, b, w: 0, d: 0 };
+    return OBSTACLES.reduce((top, o) => (o.walkable && o.h <= reach && overlaps(point, o) ? Math.max(top, o.h) : top), 0);
+  }
+
+  placeOperator(t, b) {
+    this.operator = { t, b, y: this.groundHeight({ t, b }, Infinity) };
+  }
+
   moveOperator(dt, forward, right, yaw) {
     const size = Math.hypot(forward, right);
     if (!size) return;
-    const distance = (1.6 * dt) / Math.max(1, size);
+    const distance = (OPERATOR.speed * dt) / Math.max(1, size);
     const sin = Math.sin(yaw);
     const cos = Math.cos(yaw);
     const move = (axis, delta) => {
-      const next = { ...this.operator, w: 0.5, d: 0.5 };
-      next[axis] += delta;
-      const here = { ...this.operator, w: 0.5, d: 0.5 };
+      const here = { ...this.operator, w: OPERATOR.size, d: OPERATOR.size };
+      const next = { ...here, [axis]: here[axis] + delta };
+      const feet = here.y + OPERATOR.stepUp;
       // Something already touching the operator does not block, so nobody can get trapped
-      const blocks = (item) => overlaps(next, item) && !overlaps(here, item);
-      const blocked = OBSTACLES.some(blocks) || this.loads.some((l) => l.y < 1.8 && blocks(l));
-      if (!blocked && Math.abs(next.t) < HALL.halfWidth - 2 && next.b > 0.5 && next.b < HALL.length - 0.5) {
-        this.operator[axis] = next[axis];
-      }
+      const blocks = (item, base, top) => top > feet && base < here.y + OPERATOR.height && overlaps(next, item) && !overlaps(here, item);
+      const blocked = [...OBSTACLES, ...SURROUNDINGS].some((o) => blocks(o, 0, o.h)) || this.loads.some((l) => blocks(l, l.y, l.y + l.h));
+      if (blocked || Math.abs(next.t) > HALL.halfWidth - 0.5 || next.b < 0.5 || next.b > HALL.length - 0.5) return;
+      this.operator[axis] = next[axis];
+      this.operator.y = this.groundHeight(this.operator, feet);
     };
     move("t", (-sin * forward + cos * right) * distance);
     move("b", (cos * forward + sin * right) * distance);
@@ -189,10 +202,13 @@ export class Simulation {
     this.stepHoist(input, dt);
 
     const length = this.pendulumLength;
-    const speed = (range) => (input.slow ? range.slow : range.fast);
+    const speed = (axis, range, direction) => {
+      const room = direction > 0 ? range.max - axis.x : axis.x - range.min;
+      return direction * (input.slow || room < CRANE.slowZone ? range.slow : range.fast);
+    };
     const before = this.lifted ? { t: this.attached.t, b: this.attached.b } : null;
-    stepAxis(this.bridge, input.bridge * speed(CRANE.bridge), CRANE.bridge, length, this.rope.v, this.mode, dt);
-    stepAxis(this.trolley, input.trolley * speed(CRANE.trolley), CRANE.trolley, length, this.rope.v, this.mode, dt);
+    stepAxis(this.bridge, speed(this.bridge, CRANE.bridge, input.bridge), CRANE.bridge, length, this.rope.v, this.mode, dt);
+    stepAxis(this.trolley, speed(this.trolley, CRANE.trolley, input.trolley), CRANE.trolley, length, this.rope.v, this.mode, dt);
 
     if (this.lifted) this.carryLoad(before, dt);
     else if (this.attached) this.tensionSling();
@@ -263,7 +279,7 @@ export class Simulation {
     const top = box.y + box.h;
     const solid = (item, base, height) => base < top && base + height > box.y + 0.12 && overlaps(box, item);
     const obstacle = OBSTACLES.find((o) => solid(o, 0, o.h));
-    if (obstacle) return `the ${obstacle.kind}`;
+    if (obstacle) return `the ${NAMES[obstacle.kind] ?? obstacle.kind}`;
     return this.loads.find((l) => l !== self && solid(l, l.y, l.h))?.name.toLowerCase();
   }
 
@@ -288,9 +304,12 @@ export class Simulation {
   }
 
   checkDangerZone(load) {
-    const person = { ...this.operator, w: 0.4, d: 0.4 };
-    if (load.y > 0.3 && overlaps(person, load, LIMITS.dangerMargin)) {
-      this.incident("under-load", "Operator too close to a suspended load");
+    const person = { ...this.operator, w: OPERATOR.size, d: OPERATOR.size };
+    const head = person.y + OPERATOR.height;
+    if (load.y < head && load.y + load.h > person.y && overlaps(person, load)) {
+      this.incident("struck", "Operator struck by the load");
+    } else if (load.y > person.y + 0.3 && overlaps(person, load, LIMITS.dangerMargin)) {
+      this.incident("under-load", "Operator under a suspended load");
     }
   }
 }

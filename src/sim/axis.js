@@ -18,20 +18,23 @@ export function antiSwayGains(length) {
   return { speed: p, angle: 2 * zeta * wn * p * length, rate: 2 * zeta * wn * length };
 }
 
-function driveAcceleration(axis, length, { antiSway, braking }, dt) {
+function driveAcceleration(axis, rampRate, length, { antiSway, braking }, dt) {
   if (braking) return clamp(-axis.v / dt, CRANE.brakeDecel);
   const error = axis.ref - axis.v;
   if (!antiSway) return clamp(4 * error, CRANE.driveLimit);
   const k = antiSwayGains(length);
-  return clamp(k.speed * error + k.angle * axis.th + k.rate * axis.w, CRANE.driveLimit);
+  // While the reference ramps, the load should trail by a steady angle; only deviations from it are corrected
+  const trail = axis.th + rampRate / G;
+  return clamp(rampRate + k.speed * error + k.angle * trail + k.rate * axis.w, CRANE.driveLimit);
 }
 
 /** Advances `axis` in place. `length` is the pendulum length, `lengthRate` how fast it grows. */
 export function stepAxis(axis, target, range, length, lengthRate, mode, dt) {
   const ramp = CRANE.driveRamp * dt;
-  axis.ref = mode.braking ? 0 : axis.ref + clamp(target - axis.ref, ramp);
+  const change = mode.braking ? 0 : clamp(target - axis.ref, ramp);
+  axis.ref = mode.braking ? 0 : axis.ref + change;
 
-  let a = driveAcceleration(axis, length, mode, dt);
+  let a = driveAcceleration(axis, change / dt, length, mode, dt);
   let v = axis.v + a * dt;
   const x = axis.x + v * dt;
   if (x < range.min || x > range.max) {

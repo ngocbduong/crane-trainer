@@ -1,6 +1,6 @@
 // Plan view of the hall: crane, load, target, operator and predicted stop.
 
-import { HALL, OBSTACLES } from "../sim/layout.js";
+import { HALL, OBSTACLES, SURROUNDINGS } from "../sim/layout.js";
 
 const COLORS = { obstacle: "#51636d", load: "#c9d3d8", job: "#ffffff", target: "#3ddc84", crane: "#f2b705", operator: "#6cc5ff", rest: "#ff8a3d" };
 
@@ -29,7 +29,7 @@ export function createPlan(canvas) {
 
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.clearRect(0, 0, width, height);
-    for (const item of OBSTACLES) fill(item, COLORS.obstacle);
+    for (const item of [...SURROUNDINGS, ...OBSTACLES]) fill(item, COLORS.obstacle);
     for (const load of sim.loads) fill(load, load === sim.job ? COLORS.job : COLORS.load + "66");
 
     ctx.lineWidth = 2;

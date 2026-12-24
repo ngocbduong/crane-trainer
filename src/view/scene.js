@@ -1,12 +1,14 @@
 // Renders a Simulation. Bridge travel b points into the screen: world z = -b.
 
 import * as THREE from "three";
+import { OPERATOR } from "../sim/config.js";
 import { HALL } from "../sim/layout.js";
 import { createCrane } from "./crane.js";
 import { createHall } from "./hall.js";
 import { createLoad } from "./loads.js";
 
-const EYE_HEIGHT = 1.7;
+/** pixel ratio cap and shadow map size (0 = no shadows) */
+const QUALITY = { low: [1, 0], medium: [1.5, 2048], high: [2, 4096] };
 
 /** Outline on the floor or on a truck bed, sized to the load. */
 function createOutline(color) {
@@ -43,22 +45,23 @@ function createRestMarker() {
 
 export function createView(canvas, sim) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0xc6d6de);
-  scene.fog = new THREE.Fog(0xc6d6de, 30, 75);
-  scene.add(new THREE.HemisphereLight(0xeaf4fa, 0x6f7470, 2));
+  scene.background = new THREE.Color(0xcfe0ea);
+  scene.fog = new THREE.Fog(0xb4c0c7, 35, 130);
+  scene.add(new THREE.HemisphereLight(0xe8f1f7, 0x6e6a62, 1.9));
 
-  // Light from above the hall: a load's shadow shows where it will come down
-  const sun = new THREE.DirectionalLight(0xfff3dc, 2.2);
-  sun.position.set(3, 8.8, -HALL.length / 2 + 2);
+  // Daylight through the roof, slightly slanted
+  const sun = new THREE.DirectionalLight(0xfff0d6, 2.6);
+  sun.position.set(-9, 32, -HALL.length / 2 + 8);
   sun.target.position.set(0, 0, -HALL.length / 2);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 4096);
-  Object.assign(sun.shadow.camera, { left: -13, right: 13, top: 25, bottom: -25, near: 0.1, far: 22 });
-  sun.shadow.bias = -0.0008;
+  Object.assign(sun.shadow.camera, { left: -20, right: 20, top: 33, bottom: -33, near: 1, far: 50 });
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.03;
   scene.add(sun, sun.target);
 
   const crane = createCrane();
@@ -82,17 +85,19 @@ export function createView(canvas, sim) {
   const rest = createRestMarker();
   scene.add(target, arrow, rest);
 
-  const camera = new THREE.PerspectiveCamera(65, 1, 0.1, 120);
+  const camera = new THREE.PerspectiveCamera(68, 1, 0.1, 160);
   camera.rotation.order = "YXZ";
+  let eye = OPERATOR.eye;
 
   function placeCamera({ yaw, pitch, overview }) {
     if (overview) {
       const focus = sim.attached ?? { ...sim.hook };
-      camera.position.set(focus.t * 0.5 + 6.5, 6.5, Math.min(-focus.b + 11, -0.5));
+      camera.position.set(focus.t * 0.4 + 3, 7.5, Math.min(-focus.b + 12, -0.8));
       camera.lookAt(focus.t, Math.max(1, focus.y), -focus.b);
       return;
     }
-    camera.position.set(sim.operator.t, EYE_HEIGHT, -sim.operator.b);
+    eye += (sim.operator.y + OPERATOR.eye - eye) * 0.2; // smooths the steps of the stairs
+    camera.position.set(sim.operator.t, eye, -sim.operator.b);
     camera.rotation.set(pitch, yaw, 0);
   }
 
@@ -119,6 +124,15 @@ export function createView(canvas, sim) {
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
   }
+  function setQuality(name) {
+    const [ratio, shadow] = QUALITY[name];
+    renderer.setPixelRatio(Math.min(devicePixelRatio, ratio));
+    sun.castShadow = shadow > 0;
+    if (shadow) sun.shadow.mapSize.set(shadow, shadow);
+    sun.shadow.map?.dispose();
+    sun.shadow.map = null;
+  }
+
   new ResizeObserver(resize).observe(canvas.parentElement);
   resize();
 
@@ -130,5 +144,5 @@ export function createView(canvas, sim) {
     renderer.render(scene, camera);
   }
 
-  return { render, reload };
+  return { render, reload, setQuality };
 }

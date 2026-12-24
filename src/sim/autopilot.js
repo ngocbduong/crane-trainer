@@ -1,6 +1,7 @@
 // A careful scripted operator. It drives the in-app demo and proves in the tests that the shift can be completed.
 
 import { RIGGING } from "./config.js";
+import { platformFor } from "./layout.js";
 import { NO_INPUT } from "./simulation.js";
 
 const CARRY_CLEARANCE = 3.1; // load bottom, above every obstacle
@@ -31,7 +32,9 @@ export class Autopilot {
   }
 
   standNear([t, b], side = -1) {
-    Object.assign(this.sim.operator, { t, b: b + 3.2 * side });
+    const deck = platformFor([t, b]);
+    if (deck) this.sim.placeOperator(deck.t, b);
+    else this.sim.placeOperator(t, b + 3.2 * side);
   }
 
   approach(job) {
@@ -76,7 +79,7 @@ export class Autopilot {
   }
 
   clear() {
-    if (this.sim.hook.y > 5) this.phase = "approach";
+    if (this.sim.hook.y > 4.6) this.phase = "approach";
     return { ...NO_INPUT, hoist: 1 };
   }
 }

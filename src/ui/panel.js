@@ -1,12 +1,13 @@
 // Text and gauges around the 3D view. Reads the simulation, never changes it.
 
-import { CRANE, LIMITS } from "../sim/config.js";
+import { CRANE, LIMITS, RIGGING } from "../sim/config.js";
 
 const $ = (id) => document.getElementById(id);
 
 export const clock = (seconds) =>
   `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 
+const degrees = (radians) => ((radians * 180) / Math.PI).toFixed(1);
 const tonnes = (kg) => (kg / 1000).toFixed(1);
 
 function setText(id, value) {
@@ -20,8 +21,11 @@ export function instruction(sim) {
   if (!job) return "Shift complete";
   if (!sim.armed) return "E-stop is active. Press Start to re-arm";
   if (!sim.attached) {
-    const blocked = sim.interactionBlock();
-    return blocked ?? "Press E to hook on";
+    const hook = sim.hook;
+    const overhead = Math.hypot(hook.t - job.t, hook.b - job.b) <= RIGGING.hookReach;
+    if (!overhead) return "Drive the hook over the load";
+    if (hook.y - job.y - job.h > RIGGING.slingLength) return "Lower the hook to the sling";
+    return sim.interactionBlock() ?? "Press E to hook on";
   }
   const near = Math.hypot(job.t - job.to[0], job.b - job.to[1]) <= LIMITS.placement;
   if (sim.lifted) return near ? "Lower the load, slowly near the floor" : `Carry the load to ${job.toLabel}`;
@@ -61,9 +65,11 @@ export function createPanel() {
 
   return function update(sim) {
     const { job, attached } = sim;
-    setText("job-title", job ? `${sim.jobIndex + 1}/${sim.loads.length}  ${job.name}, ${tonnes(job.mass)} t` : "All loads delivered");
+    setText("job-title", job ? `Job ${sim.jobIndex + 1} of ${sim.loads.length}: ${job.name}, ${tonnes(job.mass)} t` : "All loads delivered");
     setText("job-route", job ? `${job.fromLabel} → ${job.toLabel}` : "");
     setText("job-step", instruction(sim));
+    setText("job-meta", `${clock(sim.time - sim.jobStart)}, ${sim.incidents.length} incident${sim.incidents.length === 1 ? "" : "s"}`);
+    $("job").classList.toggle("alert", !sim.armed);
     setText("clock", clock(sim.time));
     setText("score", String(sim.score));
 
@@ -71,6 +77,8 @@ export function createPanel() {
     $("armed").className = sim.armed ? "good" : "bad";
     setText("antisway", sim.antiSway ? "On" : "Off");
     $("antisway").className = sim.antiSway ? "good" : "warn";
+    const moving = [sim.bridge, sim.trolley].map((axis) => Math.abs(axis.v) > 0.003 || Math.abs(axis.ref) > 0);
+    setText("brakes", moving[0] ? (moving[1] ? "Off" : "Trolley") : moving[1] ? "Bridge" : "Both");
 
     setText("pos-bridge", sim.bridge.x.toFixed(2));
     setText("pos-trolley", sim.trolley.x.toFixed(2));
@@ -80,7 +88,9 @@ export function createPanel() {
     setText("speed-hook", (-sim.rope.v).toFixed(2));
     const swing = sim.pendulumLength * Math.hypot(Math.sin(sim.bridge.th), Math.sin(sim.trolley.th));
     setText("swing", `${(swing * 100).toFixed(0)} cm`);
-    $("swing").className = swing > 0.3 ? "bad" : swing > 0.1 ? "warn" : "";
+    $("swing").className = swing > 0.5 ? "bad" : swing > 0.2 ? "warn" : "";
+    setText("sway-bridge", degrees(sim.bridge.th));
+    setText("sway-trolley", degrees(sim.trolley.th));
 
     const cell = attached?.tension ?? 0;
     setText("load-cell", tonnes(cell));

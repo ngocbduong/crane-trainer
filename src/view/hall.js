@@ -1,99 +1,123 @@
-// Static surroundings: building, floor markings, obstacles and storage pads.
+// Building shell, floor markings and all fixed equipment.
 
 import * as THREE from "three";
-import { HALL, OBSTACLES, PADS } from "../sim/layout.js";
-import { box, material } from "./parts.js";
+import { CRANE } from "../sim/config.js";
+import { HALL, OBSTACLES, PADS, SURROUNDINGS } from "../sim/layout.js";
+import { BUILDERS } from "./equipment.js";
+import { bake, box } from "./parts.js";
+import { concrete, directionBoard, hazard, sheeting, sign } from "./textures.js";
 
-const WALL = 0x8fa3ad;
-const STEEL = 0x34505f;
+const { halfWidth: W, length: L, height: H } = HALL;
+const BAY = 5.5;
+export const RUNWAY = { t: 11.4, y: 15.4 };
 
-function building() {
+function textured(texture, repeatX, repeatY) {
+  const map = texture.clone();
+  map.repeat.set(repeatX, repeatY);
+  return new THREE.MeshStandardMaterial({ map, roughness: 0.92 });
+}
+
+function shell() {
   const group = new THREE.Group();
-  const { halfWidth: w, length, height } = HALL;
-
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(2 * w, length), material(0x9aa19f, 0.85));
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(2 * W, L), textured(concrete(), (2 * W) / 6, L / 6));
   floor.rotation.x = -Math.PI / 2;
-  floor.position.z = -length / 2;
-  floor.receiveShadow = true;
+  floor.position.z = -L / 2;
   group.add(floor);
 
+  const sheet = sheeting();
+  const long = textured(sheet, L, 1);
+  const short = textured(sheet, 2 * W, 1);
+  const glass = new THREE.MeshBasicMaterial({ color: 0xcfe6f4 });
+  const steel = 0x4c5860;
+  const wall = (w, h, d, surface, x, y, z) => {
+    const mesh = box(w, h, d, surface, x, y, z);
+    mesh.castShadow = false;
+    group.add(mesh);
+  };
   for (const side of [-1, 1]) {
-    group.add(box(0.2, 2.6, length, 0x5d7682, side * (w + 0.1), 1.3, -length / 2));
-    group.add(box(0.2, height - 5.6, length, WALL, side * (w + 0.1), (height + 5.6) / 2, -length / 2));
-    const windows = box(0.06, 3, length, 0xdcefff, side * (w + 0.1), 4.1, -length / 2);
-    windows.material = new THREE.MeshBasicMaterial({ color: 0xd5e9f5 });
-    group.add(windows);
-    group.add(box(0.5, 0.6, length, STEEL, side * (w - 1), 8.7, -length / 2)); // runway beam
-    group.add(box(0.12, 0.02, length, 0xf0c419, side * 1.1, 0.012, -length / 2)); // walkway line
-    for (let b = 0; b <= length; b += 5.5) {
-      group.add(box(0.45, height, 0.45, STEEL, side * (w - 0.5), height / 2, -b));
-      group.add(box(0.08, 3, 0.12, WALL, side * w, 4.1, -b - 2.75));
-    }
+    const x = side * (W + 0.1);
+    wall(0.2, 1.2, L, 0x6d777c, x, 0.6, -L / 2);
+    wall(0.2, 12.8, L, long, x, 7.6, -L / 2);
+    wall(0.08, 3, L, glass, x, 15.5, -L / 2); // ribbon window
+    wall(0.2, H - 17, L, long, x, (H + 17) / 2, -L / 2);
+    group.add(box(0.45, 0.8, L, steel, side * RUNWAY.t, RUNWAY.y - 0.4, -L / 2), box(0.1, 0.1, L, 0x8e989e, side * RUNWAY.t, RUNWAY.y + 0.05, -L / 2));
   }
-  for (const b of [0, length]) group.add(box(2 * w, height, 0.2, WALL, 0, height / 2, -b));
+  for (const b of [0, L]) wall(2 * W, H, 0.2, short, 0, H / 2, -b);
 
-  for (let b = 0; b <= length; b += 5.5) group.add(box(2 * w, 0.5, 0.25, STEEL, 0, height, -b));
-  group.add(box(2 * w, 0.1, length, 0x4b5f69, 0, height + 0.4, -length / 2));
-  const lamp = new THREE.MeshBasicMaterial({ color: 0xfff6dd });
-  for (let b = 4; b < length; b += 6) {
-    for (const t of [-6, 0, 6]) {
-      const tube = box(1.8, 0.08, 0.35, 0xffffff, t, height - 0.35, -b);
-      tube.material = lamp;
-      group.add(tube);
+  const daylight = new THREE.MeshBasicMaterial({ color: 0xe6f2fa });
+  const lamp = new THREE.MeshBasicMaterial({ color: 0xfff3d2 });
+  wall(2 * W, 0.15, L, 0x3a4349, 0, H + 0.5, -L / 2);
+  for (let b = 2.5; b < L; b += BAY) {
+    group.add(box(2 * W, 0.18, 0.25, steel, 0, H + 0.25, -b), box(2 * W, 0.18, 0.25, steel, 0, H - 0.9, -b));
+    for (let t = -W + 1; t < W; t += 2) {
+      const brace = box(0.1, 1.45, 0.1, steel, t, H - 0.33, -b);
+      brace.rotation.z = (Math.round(t) % 4 === 0 ? 1 : -1) * 0.72;
+      group.add(brace);
     }
+    for (const t of [-7, 7]) wall(3, 0.05, 2.6, daylight, t, H + 0.4, -b - BAY / 2);
+    for (const t of [-3.2, 3.2]) wall(0.4, 0.1, 1.6, lamp, t, H - 1.1, -b - BAY / 2);
   }
   return group;
 }
 
-function truck({ w, d, h }) {
+function markings() {
   const group = new THREE.Group();
-  group.add(box(w, 0.2, d, 0x7a5a3a, 0, h - 0.1, 0));
-  group.add(box(w * 0.6, 0.25, d, 0x23292d, 0, h - 0.33, 0));
-  group.add(box(w, 1.5, 0.12, 0x2f6690, 0, h + 0.75, d / 2 + 0.06));
-  const wheel = new THREE.CylinderGeometry(0.42, 0.42, 0.35, 20);
-  for (const x of [-w / 2 + 0.25, w / 2 - 0.25]) {
-    for (const z of [-d / 2 + 0.8, -d / 2 + 1.9, d / 2 - 0.9]) {
-      const mesh = new THREE.Mesh(wheel, material(0x1b1d1f, 0.9));
-      mesh.rotation.z = Math.PI / 2;
-      mesh.position.set(x, 0.42, z);
-      mesh.castShadow = true;
-      group.add(mesh);
+  const flat = (w, d, surface, t, b, y = 0.012) => {
+    const mesh = box(w, 0.012, d, surface, t, y, -b);
+    mesh.castShadow = false;
+    group.add(mesh);
+  };
+  const YELLOW = 0xe2b416;
+  for (const t of [-1.6, 1.6]) flat(0.1, L - 8, YELLOW, t, L / 2);
+  flat(3.1, L - 8, 0x5f7f6c, 0, L / 2, 0.006);
+  const stripes = textured(hazard(), 1, 1);
+  for (const pad of PADS) {
+    const [w, d] = [pad.w + 0.5, pad.d + 0.5];
+    for (const s of [-1, 1]) {
+      flat(w, 0.08, YELLOW, pad.t, pad.b + (s * d) / 2);
+      flat(0.08, d, YELLOW, pad.t + (s * w) / 2, pad.b);
     }
   }
+  for (const b of [4.2, L - 5]) flat(3.1, 0.35, stripes, 0, b, 0.02);
   return group;
 }
 
-function machine({ w, d, h }) {
+function boards() {
   const group = new THREE.Group();
-  group.add(box(w, 0.7, d, 0x2e6f62, 0, 0.35, 0));
-  group.add(box(w * 0.45, h - 0.7, d * 0.4, 0xe6e8e3, -w * 0.2, (h + 0.7) / 2, -d * 0.2));
-  group.add(box(w * 0.6, 0.35, d * 0.5, 0x9aa5aa, w * 0.1, 0.87, d * 0.15));
-  group.add(box(0.5, 0.7, 0.1, 0x20272b, w * 0.4, 1.6, d * 0.3));
+  const add = (texture, w, h, x, y, z, turn) => {
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: texture }));
+    mesh.position.set(x, y, z);
+    mesh.rotation.y = turn;
+    group.add(mesh);
+  };
+  add(directionBoard("forward"), 3.4, 3.4, 0, 8.5, -L + 0.15, 0);
+  add(directionBoard("back"), 3.4, 3.4, 0, 8.5, -0.15, Math.PI);
+  for (const b of [12, 30, 48]) {
+    add(directionBoard("left"), 2.6, 2.6, -W + 0.05, 8.5, -b, Math.PI / 2);
+    add(directionBoard("right"), 2.6, 2.6, W - 0.05, 8.5, -b, -Math.PI / 2);
+  }
+  const zones = [["RECEIVING", 8, "#23577f"], ["RAW STORAGE", 18, "#2d6a48"], ["MACHINING", 28, "#a3541f"], ["ASSEMBLY", 39, "#6a4a86"], ["SHIPPING", 48, "#8b2f2a"]];
+  for (const [text, b, color] of zones) {
+    const texture = sign(text, color);
+    add(texture, 3.6, 1.12, -11.4, 6.4, -b, Math.PI / 2);
+    add(texture, 3.6, 1.12, 11.4, 6.4, -b, -Math.PI / 2);
+  }
+  add(sign(`SWL ${CRANE.ratedLoad / 1000} t`, "#f0bc10", "#1c1e20"), 3, 0.94, 0, 5.6, -L + 0.16, 0);
   return group;
 }
-
-function office({ w, d, h }) {
-  const group = new THREE.Group();
-  group.add(box(w, h, d, 0xd9d4c7, 0, h / 2, 0));
-  group.add(box(w + 0.2, 0.15, d + 0.2, 0xb5482f, 0, h, 0));
-  group.add(box(0.05, 1, d * 0.6, 0x31566b, -w / 2 - 0.02, 1.6, 0));
-  return group;
-}
-
-function pad({ w, d, h }) {
-  const group = new THREE.Group();
-  for (const z of [-0.35, 0.35]) group.add(box(w, h, 0.25, 0xa8773f, 0, h / 2, z * d));
-  return group;
-}
-
-const BUILDERS = { truck, machine, office, pad };
 
 export function createHall() {
-  const group = building();
-  for (const item of [...OBSTACLES, ...PADS]) {
-    const mesh = BUILDERS[item.kind](item);
-    mesh.position.set(item.t, 0, -item.b);
-    group.add(mesh);
+  const fixed = shell();
+  fixed.add(markings());
+  for (const item of [...OBSTACLES, ...PADS, ...SURROUNDINGS]) {
+    const group = new THREE.Group();
+    group.add(...BUILDERS[item.kind](item));
+    group.position.set(item.t, 0, -item.b);
+    // Machines and racks on the right-hand side face the aisle as well
+    if (item.t > 0 && ["saw", "rack", "cabinet"].includes(item.kind)) group.rotation.y = Math.PI;
+    fixed.add(group);
   }
-  return group;
+  const hall = new THREE.Group();
+  hall.add(bake(fixed), boards());
+  return hall;
 }

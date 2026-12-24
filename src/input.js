@@ -11,10 +11,10 @@ const HOLD = {
 
 const PRESS = {
   KeyQ: "estop", Enter: "arm", KeyH: "horn", KeyT: "antisway", KeyP: "marker",
-  KeyE: "interact", KeyC: "help", KeyM: "mute", Backspace: "reset",
+  KeyE: "interact", KeyC: "help", KeyM: "mute", Tab: "panel", Backspace: "reset",
 };
 
-const PAD_PRESS = { 1: "estop", 5: "arm", 4: "horn", 3: "antisway", 2: "interact", 9: "reset" };
+const PAD_PRESS = { 1: "estop", 5: "arm", 4: "horn", 3: "antisway", 2: "interact", 8: "panel", 9: "reset", 10: "help" };
 
 const LOOK_LIMIT = 1.4;
 const deadzone = (value) => (Math.abs(value) > 0.15 ? value : 0);
@@ -31,8 +31,9 @@ export function createInput(canvas, onAction) {
 
   addEventListener("keydown", (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    const onControl = e.target.closest?.("button, input, a");
-    if (onControl && (e.code === "Enter" || e.code === "Space")) return; // let the focused control handle it
+    // A focused control keeps its own keys; Tab stays usable while a dialog is open
+    if (e.target.closest?.("button, input, a, select") && /^(Enter|Space|Tab|Arrow)/.test(e.code)) return;
+    if (e.code === "Tab" && document.querySelector("dialog[open]")) return;
     if (HOLD[e.code]) held.set(e.code, HOLD[e.code]);
     else if (PRESS[e.code]) {
       if (!e.repeat) onAction(PRESS[e.code]);

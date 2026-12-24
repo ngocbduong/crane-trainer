@@ -13,6 +13,7 @@ export const CRANE = {
   driveLimit: 0.7, // largest drive acceleration, m/s2
   brakeDecel: 0.9, // E-stop, m/s2
   swayDamping: 0.03, // air and rope friction, 1/s
+  stopMargin: 0.04, // m added around the predicted stop zone, 95 % drive error seen on a real 3.2 t crane
   home: { bridge: 16, trolley: 0, rope: 10.5 },
 };
 

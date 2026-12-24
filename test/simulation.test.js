@@ -76,6 +76,27 @@ test("standing under a suspended load is one incident", () => {
   assert.deepEqual(types(sim), ["under-load"]);
 });
 
+for (const antiSway of [true, false]) {
+  test(`the load passes only the predicted path and ends in the stop zone, anti-sway ${antiSway}`, () => {
+    for (const seconds of [0.5, 1.5, 3, 5]) {
+      const sim = new Simulation();
+      driveUntil(sim, (s, p) => p.phase === "carry");
+      sim.placeOperator(0, 1);
+      sim.antiSway = antiSway;
+      hold(sim, { bridge: 1, trolley: seconds < 2 ? -1 : 0 }, seconds);
+      const { zone, path } = sim.restPoint();
+      const inside = ({ t, b, w, d }, area) =>
+        Math.abs(t - area.t) + w / 2 <= area.w / 2 && Math.abs(b - area.b) + d / 2 <= area.d / 2;
+      for (let t = 0; t < 20; t += STEP) {
+        sim.step();
+        assert.ok(inside(sim.attached, path), `path, ${seconds} s, after ${t}`);
+        if (t > 12) assert.ok(inside(sim.attached, zone), `zone, ${seconds} s, after ${t}`); // the crane is at rest by now
+      }
+      assert.deepEqual(sim.incidents, []);
+    }
+  });
+}
+
 test("landing at full hoist speed is a hard landing", () => {
   const sim = new Simulation();
   driveUntil(sim, (s, p) => p.phase === "land");

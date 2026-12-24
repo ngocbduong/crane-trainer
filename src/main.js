@@ -52,7 +52,7 @@ function act(name) {
   if (name === "mute") return toast(audio.toggleMute() ? "Sound off" : "Sound on");
   if (name === "marker") {
     showMarker = !showMarker;
-    return toast(showMarker ? "Stop marker on" : "Stop marker off");
+    return toast(showMarker ? "Stop zone on" : "Stop zone off");
   }
   if (!running) return name === "arm" && $("intro").open ? startShift() : undefined;
   if (pilot) return toast("Demo running. Choose Take over to drive");

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createAxis, predictRest, stepAxis } from "../src/sim/axis.js";
+import { createAxis, predictStop, stepAxis } from "../src/sim/axis.js";
 import { G } from "../src/sim/config.js";
 
 const RANGE = { min: -1000, max: 1000 };
@@ -54,11 +54,23 @@ for (const antiSway of [true, false]) {
     const axis = createAxis(0);
     const mode = { antiSway, braking: false };
     run(axis, 0.8, 4, 6, mode);
-    const predicted = predictRest(axis, RANGE, 6, mode);
+    const predicted = predictStop(axis, RANGE, 6, mode).x;
     run(axis, 0, 25, 6, mode);
     assert.ok(Math.abs(axis.x - predicted) < 0.05, `${axis.x} vs ${predicted}`);
   });
 }
+
+test("without anti-sway the load swings further after a stop", () => {
+  const swing = [true, false].map((antiSway) => {
+    const axis = createAxis(0);
+    const mode = { antiSway, braking: false };
+    run(axis, 0.8, 2, 6, mode);
+    const [low, high] = predictStop(axis, RANGE, 6, mode).end;
+    return high - low;
+  });
+  assert.ok(swing[0] < 0.15, `with ${swing[0]}`);
+  assert.ok(swing[1] > 2 * swing[0], `without ${swing[1]}`);
+});
 
 test("the drive stops at the end of its travel", () => {
   const axis = createAxis(0);

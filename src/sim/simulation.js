@@ -1,11 +1,12 @@
 // The whole shift: crane, rigging, loads, operator and incidents. No rendering or browser code here.
 
-import { createAxis, predictRest, stepAxis } from "./axis.js";
+import { createAxis, predictStop, stepAxis } from "./axis.js";
 import { CRANE, G, LIMITS, OPERATOR, RIGGING, STEP } from "./config.js";
 import { HALL, JOBS, OBSTACLES, PADS, SURROUNDINGS, overlaps } from "./layout.js";
 
 const INCIDENT_COOLDOWN = 4; // s before the same incident counts again
 const PENALTY = 10;
+const HOOK_SIZE = { w: 0.5, d: 0.5 }; // m, for the stop zone of the empty hook
 
 const NAMES = { cnc: "machine", stand: "stand", deck: "platform", tread: "platform", rail: "platform", palletstack: "pallets", rollers: "saw rollers" };
 
@@ -101,12 +102,22 @@ export class Simulation {
     return top;
   }
 
+  /**
+   * Where the crane stops if every button is released now, the floor area (`zone`) the load then
+   * stays within, and the area (`path`) it passes until then. Both include its size and a margin.
+   */
   restPoint() {
     const length = this.pendulumLength;
-    return {
-      t: predictRest(this.trolley, CRANE.trolley, length, this.mode),
-      b: predictRest(this.bridge, CRANE.bridge, length, this.mode),
-    };
+    const t = predictStop(this.trolley, CRANE.trolley, length, this.mode);
+    const b = predictStop(this.bridge, CRANE.bridge, length, this.mode);
+    const { w, d } = this.lifted ? this.attached : HOOK_SIZE;
+    const area = ([t0, t1], [b0, b1]) => ({
+      t: (t0 + t1) / 2,
+      b: (b0 + b1) / 2,
+      w: t1 - t0 + w + 2 * CRANE.stopMargin,
+      d: b1 - b0 + d + 2 * CRANE.stopMargin,
+    });
+    return { t: t.x, b: b.x, zone: area(t.end, b.end), path: area(t.path, b.path) };
   }
 
   incident(type, message) {

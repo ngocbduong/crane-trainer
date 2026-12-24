@@ -52,16 +52,27 @@ export function stepAxis(axis, target, range, length, lengthRate, mode, dt) {
   axis.th += axis.w * dt;
 }
 
-/** Where the drive comes to rest if every direction button is released now. */
-export function predictRest(axis, range, length, mode) {
+/**
+ * What happens if every direction button is released now: `x` is where the drive comes to rest,
+ * `end` is the range the hanging load still swings through once the drive has stopped, and `path` the
+ * range it passes on the way there. With anti-sway the load can go past `end` and come back.
+ */
+export function predictStop(axis, range, length, mode) {
   const ghost = { ...axis };
   const dt = 1 / 50;
-  const samples = [];
-  for (let i = 0; i < 700; i++) {
+  const drive = [];
+  const load = [axis.x + length * Math.sin(axis.th)];
+  let stopped = 0; // first sample after the drive last moved
+  let settled = false;
+  for (let i = 0; i < 700 && !settled; i++) {
     stepAxis(ghost, 0, range, length, 0, mode, dt);
-    samples.push(ghost.x);
-    if (Math.abs(ghost.v) + Math.abs(ghost.w) + Math.abs(ghost.th) < 1e-3) return ghost.x;
+    drive.push(ghost.x);
+    load.push(ghost.x + length * Math.sin(ghost.th));
+    if (Math.abs(ghost.v) > 0.01) stopped = i + 1;
+    settled = Math.abs(ghost.v) + Math.abs(ghost.w) + Math.abs(ghost.th) < 1e-3;
   }
-  const tail = samples.slice(-300);
-  return tail.reduce((sum, x) => sum + x, 0) / tail.length;
+  const tail = drive.slice(-300);
+  const x = settled ? ghost.x : tail.reduce((sum, value) => sum + value, 0) / tail.length;
+  const extent = (positions) => [Math.min(...positions), Math.max(...positions)];
+  return { x, end: extent(load.slice(Math.min(stopped + 1, load.length - 1))), path: extent(load) };
 }

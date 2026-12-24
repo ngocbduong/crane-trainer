@@ -31,16 +31,50 @@ function createArrow(color) {
   return cone;
 }
 
-function createRestMarker() {
+/** A flat rectangle on the floor: outline and fill. */
+function createFloorArea(line, lineOpacity, fillOpacity) {
   const group = new THREE.Group();
-  const paint = new THREE.MeshBasicMaterial({ color: 0xff7a1a, depthTest: false, transparent: true });
-  const ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.52, 40), paint);
-  ring.rotation.x = -Math.PI / 2;
-  const dot = new THREE.Mesh(new THREE.CircleGeometry(0.08, 20), paint);
+  const part = (opacity) => {
+    const paint = new THREE.MeshBasicMaterial({ color: 0xff7a1a, depthTest: false, transparent: true, opacity });
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), paint);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.renderOrder = 2;
+    group.add(mesh);
+    return mesh;
+  };
+  const fill = part(fillOpacity);
+  const edges = [-1, 1, -1, 1].map((side) => ({ side, mesh: part(lineOpacity) }));
+
+  function place({ t, b, w, d }, y) {
+    group.position.set(t, y, -b);
+    fill.scale.set(w, d, 1);
+    edges.forEach(({ side, mesh }, i) => {
+      const alongDepth = i < 2;
+      mesh.position.set(alongDepth ? (side * (w - line)) / 2 : 0, 0, alongDepth ? 0 : (side * (d - line)) / 2);
+      mesh.scale.set(alongDepth ? line : w - 2 * line, alongDepth ? d : line, 1);
+    });
+  }
+
+  return { object: group, place };
+}
+
+/** Bold: where the load ends up. Thin: what it passes until then. Dot: where the crane itself stops. */
+function createStopZone() {
+  const group = new THREE.Group();
+  const path = createFloorArea(0.03, 0.75, 0.07);
+  const zone = createFloorArea(0.07, 1, 0.25);
+  const dot = new THREE.Mesh(new THREE.CircleGeometry(0.09, 20), new THREE.MeshBasicMaterial({ color: 0xff7a1a, depthTest: false, transparent: true }));
   dot.rotation.x = -Math.PI / 2;
-  group.add(ring, dot);
-  group.renderOrder = 2;
-  return group;
+  dot.renderOrder = 2;
+  group.add(path.object, zone.object, dot);
+
+  function place(rest, y) {
+    path.place(rest.path, y);
+    zone.place(rest.zone, y);
+    dot.position.set(rest.t, y, -rest.b);
+  }
+
+  return { object: group, place };
 }
 
 export function createView(canvas, sim) {
@@ -82,8 +116,8 @@ export function createView(canvas, sim) {
 
   const target = createOutline(0x1fae5b);
   const arrow = createArrow(0x1fae5b);
-  const rest = createRestMarker();
-  scene.add(target, arrow, rest);
+  const stopZone = createStopZone();
+  scene.add(target, arrow, stopZone.object);
 
   const camera = new THREE.PerspectiveCamera(68, 1, 0.1, 160);
   camera.rotation.order = "YXZ";
@@ -104,10 +138,10 @@ export function createView(canvas, sim) {
   function placeMarkers(restPoint, time) {
     const { job } = sim;
     target.visible = arrow.visible = Boolean(job);
-    rest.visible = Boolean(restPoint);
+    stopZone.object.visible = Boolean(restPoint);
     if (restPoint) {
       const footprint = { t: restPoint.t, b: restPoint.b, w: 0.3, d: 0.3 };
-      rest.position.set(restPoint.t, sim.supportHeight(footprint, sim.attached) + 0.03, -restPoint.b);
+      stopZone.place(restPoint, sim.supportHeight(footprint, sim.attached) + 0.03);
     }
     if (!job) return;
     const [t, b] = job.to;

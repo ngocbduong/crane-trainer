@@ -1,4 +1,4 @@
-// Plan view of the hall: crane, load, target, operator and predicted stop.
+// Plan view of the hall: crane, load, target, operator and predicted stop zone.
 
 import { HALL, OBSTACLES, SURROUNDINGS } from "../sim/layout.js";
 
@@ -51,9 +51,12 @@ export function createPlan(canvas) {
     ctx.fill();
 
     if (restPoint) {
-      ctx.beginPath();
-      ctx.arc(x(restPoint.b), y(restPoint.t), 6, 0, 7);
       ctx.strokeStyle = COLORS.rest;
+      ctx.lineWidth = 0.75;
+      fill(restPoint.path, COLORS.rest + "18");
+      ctx.stroke();
+      ctx.lineWidth = 2;
+      fill(restPoint.zone, COLORS.rest + "55");
       ctx.stroke();
     }
 

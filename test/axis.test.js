@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createAxis, predictStop, stepAxis } from "../src/sim/axis.js";
+import { blendedTravel, predictBlendedStop, shapingTravel, simpleTravel } from "../src/sim/blend.js";
 import { DRIVES, G } from "../src/sim/config.js";
 
 const RANGE = { min: -1000, max: 1000 };
@@ -105,4 +106,45 @@ test("a crane started again after an E-stop does not repeat old commands", () =>
   const start = axis.x;
   run(axis, 0, 5, 9, mode);
   assert.ok(Math.abs(axis.x - start) < 0.001);
+});
+
+test("after a stop the measured crane follows the load for some seconds and calms it", () => {
+  const { measured } = DRIVES;
+  const { time } = measured.follow.trolley;
+  const none = { gain: 0, time: 0 };
+  const swing = [measured, { ...measured, follow: { bridge: none, trolley: none } }].map((crane) => {
+    const mode = { antiSway: true, braking: false, drive: crane };
+    const axis = createAxis(0, "trolley");
+    run(axis, 0.43, 1.5, 4, mode);
+    run(axis, 0, time - 0.5, 4, mode);
+    if (crane === measured) assert.ok(Math.abs(axis.v) > 0.001, `still moving, ${axis.v}`);
+    run(axis, 0, 1.5, 4, mode);
+    assert.ok(Math.abs(axis.v) < 0.001, `at rest, ${axis.v}`);
+    return run(axis, 0, 6, 4, mode);
+  });
+  assert.ok(swing[0] < 0.7 * swing[1], `${swing}`);
+});
+
+test("the blend is the mean of both formulas, and only the measured speed if the crane ignores the commands", () => {
+  const { measured } = DRIVES;
+  const axis = createAxis(0);
+  run(axis, 0.54, 2, 3, { antiSway: true, braking: false, drive: measured });
+  const simple = simpleTravel(axis, 3, true, measured.ramp);
+  const shaping = shapingTravel(axis, 3, measured.ramp, measured.blend);
+  assert.ok(Math.abs(blendedTravel(axis, 3, true, measured) - (simple + shaping) / 2) < 1e-9);
+  assert.equal(blendedTravel(axis, 3, false, measured), simpleTravel(axis, 3, false, measured.ramp));
+
+  run(axis, 0.54, 10, 3, { antiSway: true, braking: false, drive: measured });
+  const stuck = { ...axis, v: 0 };
+  assert.equal(blendedTravel(stuck, 3, true, measured), 0);
+});
+
+test("the blend predicts a release at steady speed", () => {
+  const { measured } = DRIVES;
+  const mode = { antiSway: true, braking: false, drive: measured };
+  const axis = createAxis(0);
+  run(axis, 0.54, 20, 3, mode);
+  const { x } = predictBlendedStop(axis, RANGE, 3, mode);
+  run(axis, 0, 15, 3, mode);
+  assert.ok(Math.abs(axis.x - x) < 0.1, `${axis.x} vs ${x}`);
 });

@@ -1,6 +1,7 @@
 // The whole shift: crane, rigging, loads, operator and incidents. No rendering or browser code here.
 
 import { createAxis, predictStop, stepAxis } from "./axis.js";
+import { predictBlendedStop } from "./blend.js";
 import { CRANE, DRIVES, G, LIMITS, OPERATOR, RIGGING, STEP } from "./config.js";
 import { HALL, JOBS, OBSTACLES, PADS, SURROUNDINGS, overlaps } from "./layout.js";
 
@@ -29,8 +30,8 @@ export class Simulation {
   }
 
   homeCrane() {
-    this.bridge = createAxis(CRANE.home.bridge);
-    this.trolley = createAxis(CRANE.home.trolley);
+    this.bridge = createAxis(CRANE.home.bridge, "bridge");
+    this.trolley = createAxis(CRANE.home.trolley, "trolley");
     this.rope = { length: CRANE.home.rope, v: 0, a: 0 };
     this.armed = true;
     this.attached = null;
@@ -109,11 +110,13 @@ export class Simulation {
    */
   restPoint() {
     const length = this.pendulumLength;
-    const t = predictStop(this.trolley, CRANE.trolley, length, this.mode);
-    const b = predictStop(this.bridge, CRANE.bridge, length, this.mode);
+    // An E-stop brakes the same way on every crane, so it is always simulated
+    const blended = this.drive.blend && this.armed;
+    const predict = blended ? predictBlendedStop : predictStop;
+    const margin = blended ? 0 : CRANE.stopMargin; // the blend has learned its width
+    const t = predict(this.trolley, CRANE.trolley, length, this.mode);
+    const b = predict(this.bridge, CRANE.bridge, length, this.mode);
     const { w, d } = this.lifted ? this.attached : HOOK_SIZE;
-    const [fixed, perMetre] = this.drive.stopMargin;
-    const margin = fixed + perMetre * length;
     const area = ([t0, t1], [b0, b1]) => ({
       t: (t0 + t1) / 2,
       b: (b0 + b1) / 2,

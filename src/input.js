@@ -11,7 +11,7 @@ const HOLD = {
 
 const PRESS = {
   KeyQ: "estop", Enter: "arm", KeyH: "horn", KeyT: "antisway", KeyP: "marker",
-  KeyE: "interact", KeyC: "help", KeyM: "mute", Tab: "panel", Backspace: "reset",
+  KeyE: "interact", KeyC: "help", KeyM: "mute", KeyV: "panel", Backspace: "reset",
 };
 
 const PAD_PRESS = { 1: "estop", 5: "arm", 4: "horn", 3: "antisway", 2: "interact", 8: "panel", 9: "reset", 10: "help" };
@@ -31,9 +31,9 @@ export function createInput(canvas, onAction) {
 
   addEventListener("keydown", (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    // A focused control keeps its own keys; Tab stays usable while a dialog is open
-    if (e.target.closest?.("button, input, a, select") && /^(Enter|Space|Tab|Arrow)/.test(e.code)) return;
-    if (e.code === "Tab" && document.querySelector("dialog[open]")) return;
+    // A focused control keeps the keys it uses itself; the crane keeps the rest
+    if (e.target.closest?.("button, input, a, select") && /^(Enter|Space)/.test(e.code)) return;
+    if (e.target.closest?.("input, select") && e.code.startsWith("Arrow")) return;
     if (HOLD[e.code]) held.set(e.code, HOLD[e.code]);
     else if (PRESS[e.code]) {
       if (!e.repeat) onAction(PRESS[e.code]);

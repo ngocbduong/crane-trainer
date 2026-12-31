@@ -10,10 +10,10 @@
   <main id="stage">
     <canvas id="scene" aria-label="3D view of the crane hall"></canvas>
 
-    <section id="job" aria-live="polite">
-      <div id="job-title"></div>
+    <section id="job">
+      <div id="job-title" aria-live="polite"></div>
       <div id="job-route"></div>
-      <strong id="job-step"></strong>
+      <strong id="job-step" aria-live="polite"></strong>
       <div id="job-meta"></div>
     </section>
 
@@ -55,7 +55,7 @@
         <tr><th>Slow (hold)</th><td><kbd>Space</kbd></td><th>Stop zone</th><td><kbd>P</kbd></td></tr>
         <tr><th>E-stop, start</th><td><kbd>Q</kbd> <kbd>Enter</kbd></td><th>Anti-sway</th><td><kbd>T</kbd></td></tr>
         <tr><th>Horn, sound</th><td><kbd>H</kbd> <kbd>M</kbd></td><th>Reset crane</th><td><kbd>Backspace</kbd></td></tr>
-        <tr><th>Side panel</th><td><kbd>Tab</kbd></td><th>This card</th><td><kbd>C</kbd></td></tr>
+        <tr><th>Side panel</th><td><kbd>V</kbd></td><th>This card</th><td><kbd>C</kbd></td></tr>
       </table>
       <p class="note">The symbols on the remote match the boards on the hall walls. High loads are hooked on from the yellow platforms. The orange area shows where the load ends up if you let go now, including the swing that is left; the thin frame is everything it passes on the way. Click the view to look around with the mouse; <kbd>Esc</kbd> releases it. A gamepad works too.</p>
       <div class="actions">
@@ -63,6 +63,12 @@
         <button id="demo">Watch a demo</button>
       </div>
       <p class="note">A learning aid, not certified operator training.</p>
+    </dialog>
+
+    <dialog id="no-3d" aria-labelledby="no-3d-title">
+      <h2 id="no-3d-title">The 3D view could not start</h2>
+      <p>Crane Trainer needs WebGL 2. Turn on hardware acceleration in the browser settings, or try another browser or computer.</p>
+      <div class="actions"><button id="retry" class="primary">Try again</button></div>
     </dialog>
 
     <dialog id="summary" aria-labelledby="summary-title">

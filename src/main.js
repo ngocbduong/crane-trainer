@@ -21,11 +21,23 @@ let restPoint = null;
 let toastTimer;
 
 const audio = createAudio();
-const view = createView($("scene"), sim);
+const view = startView();
 const updatePanel = createPanel();
 const updateRemote = createRemote($("remote"));
 const scope = createScope($("scope"));
 const drawPlan = createPlan($("plan"));
+
+/** Says what is wrong when the browser cannot show 3D; nothing else can run without the view. */
+function startView() {
+  try {
+    return createView($("scene"), sim);
+  } catch (error) {
+    $("remote").hidden = $("job").hidden = $("panel").hidden = true;
+    $("retry").addEventListener("click", () => location.reload());
+    $("no-3d").show();
+    throw error;
+  }
+}
 
 function toast(message) {
   $("toast").textContent = message;

@@ -31,7 +31,7 @@ Node 22 or newer. Choose **Watch a demo** to see a scripted operator complete th
 | Horn / sound | H / M | LB / none |
 | Stop zone | P | none |
 | Reset crane | Backspace | Menu |
-| Side panel / controls card | Tab / C | View / L3 |
+| Side panel / controls card | V / C | View / L3 |
 | Walk, look | WASD, mouse | Sticks |
 
 The symbols on the remote match the boards on the hall walls. Loads that are too high for the floor are hooked on from the yellow platforms.
